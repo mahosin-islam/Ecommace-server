@@ -291,7 +291,7 @@ export class AdminCouponsService {
 
 export const adminCouponsRouter = Router();
 const svc = new AdminCouponsService();
-const adminGuard = [authenticate, requireRole(['ADMIN', 'STAFF'])];
+const adminGuard = [authenticate, requireRole(['ADMIN'])];
 
 adminCouponsRouter.get('/', ...adminGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {

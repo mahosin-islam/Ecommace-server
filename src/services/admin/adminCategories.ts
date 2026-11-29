@@ -213,7 +213,7 @@ export class AdminCategoryService {
 // ─── Router ──────────────────────────────────────────────────────────────────
 
 export const adminCategoriesRouter = Router();
-adminCategoriesRouter.use(authenticate, requireRole(['ADMIN', 'STAFF']));
+adminCategoriesRouter.use(authenticate, requireRole(['ADMIN']));
 
 adminCategoriesRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {

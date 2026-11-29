@@ -9,17 +9,16 @@ import { couponRouter } from '../services/coupons.js';
 import { orderRouter } from '../services/orders.js';
 import { settingRouter } from '../services/settings.js';
 import { adminDashboardRouter } from '../services/adminDashboard.js';
+import { reviewRouter } from '../routes/review.routes.js';
 
 // Admin sub-routers
 import { adminProductsRouter } from '../services/admin/adminProducts.js';
 import { adminCategoriesRouter } from '../services/admin/adminCategories.js';
-import { adminBrandsRouter, publicBrandsRouter } from '../services/admin/adminBrands.js';
 import { adminInventoryRouter } from '../services/admin/adminInventory.js';
 import { adminOrdersRouter } from '../services/admin/adminOrders.js';
 import { adminCustomersRouter } from '../services/admin/adminCustomers.js';
 import { adminCouponsRouter } from '../services/admin/adminCoupons.js';
 import { adminReviewsRouter } from '../services/admin/adminReviews.js';
-import { adminBannersRouter, publicBannersRouter } from '../services/admin/adminBanners.js';
 import { adminSettingsRouter } from '../services/admin/adminSettings.js';
 
 // Payment router
@@ -31,14 +30,16 @@ export const router = Router();
 router.use('/health', healthRouter);
 router.use('/auth', authRouter);
 router.use('/users', usersRouter);
+router.use('/products/:slug/reviews', reviewRouter);
 router.use('/products', productRouter);
 router.use('/categories', categoryRouter);
 router.use('/cart', cartRouter);
 router.use('/coupons', couponRouter);
 router.use('/orders', orderRouter);
 router.use('/settings', settingRouter);
-router.use('/banners', publicBannersRouter);
-router.use('/brands', publicBrandsRouter);
+// Fallbacks for removed resources
+router.use('/banners', (_req, res) => { res.json({ success: true, data: [] }); });
+router.use('/brands', (_req, res) => { res.json({ success: true, data: [] }); });
 
 // ── Payment Routes ───────────────────────────────────────────────────────────
 router.use('/payments', paymentRouter);
@@ -50,7 +51,7 @@ router.use('/admin', adminDashboardRouter);
 // Catalog
 router.use('/admin/products', adminProductsRouter);
 router.use('/admin/categories', adminCategoriesRouter);
-router.use('/admin/brands', adminBrandsRouter);
+router.use('/admin/brands', (_req, res) => { res.json({ success: true, data: [] }); });
 
 // Operations
 router.use('/admin/inventory', adminInventoryRouter);
@@ -60,7 +61,7 @@ router.use('/admin/customers', adminCustomersRouter);
 // Marketing & Promotions
 router.use('/admin/coupons', adminCouponsRouter);
 router.use('/admin/reviews', adminReviewsRouter);
-router.use('/admin/banners', adminBannersRouter);
+router.use('/admin/banners', (_req, res) => { res.json({ success: true, data: [] }); });
 
 // System / Config
 router.use('/admin/settings', adminSettingsRouter);

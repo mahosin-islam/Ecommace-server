@@ -254,7 +254,7 @@ export class AdminCustomersService {
 
 export const adminCustomersRouter = Router();
 const svc = new AdminCustomersService();
-const adminGuard = [authenticate, requireRole(['ADMIN', 'STAFF'])];
+const adminGuard = [authenticate, requireRole(['ADMIN'])];
 
 adminCustomersRouter.get('/', ...adminGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {

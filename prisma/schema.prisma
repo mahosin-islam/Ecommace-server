@@ -15,7 +15,6 @@ generator client {
 
 enum Role {
   CUSTOMER
-  STAFF
   ADMIN
 }
 
@@ -134,7 +133,7 @@ model Address {
   city          String
   state         String
   postalCode    String
-  country       String      @default("US")
+  country       String      @default("BD")
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -166,22 +165,6 @@ model Category {
   @@map("categories")
 }
 
-model Brand {
-  id          String   @id @default(uuid())
-  name        String
-  slug        String   @unique
-  logoUrl     String?
-  description String?  @db.Text
-  website     String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  products Product[]
-
-  @@map("brands")
-}
-
 model Product {
   id                String   @id @default(uuid())
   title             String
@@ -197,14 +180,13 @@ model Product {
   lowStockThreshold Int      @default(5)
   hasVariants       Boolean  @default(false)
   isFeatured        Boolean  @default(false)
+  isBestSeller      Boolean  @default(false)
   isActive          Boolean  @default(true)
   isArchived        Boolean  @default(false)
   metadata          Json?
 
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
-  brandId    String?
-  brand      Brand?   @relation(fields: [brandId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -218,8 +200,7 @@ model Product {
   inventoryLogs InventoryLog[]
 
   @@index([categoryId])
-  @@index([brandId])
-  @@index([isActive, isFeatured])
+  @@index([isActive, isFeatured, isBestSeller])
   @@map("products")
 }
 
@@ -389,7 +370,7 @@ model Order {
   shippingAmount Decimal @default(0.00) @db.Decimal(12, 2)
   taxAmount      Decimal @default(0.00) @db.Decimal(12, 2)
   totalAmount    Decimal @db.Decimal(12, 2)
-  currency       String  @default("USD")
+  currency       String  @default("BDT")
 
   shippingAddress Json
   billingAddress  Json?
@@ -465,7 +446,7 @@ model Payment {
   provider      String
   transactionId String?       @unique
   amount        Decimal       @db.Decimal(12, 2)
-  currency      String        @default("USD")
+  currency      String        @default("BDT")
   status        PaymentStatus @default(PENDING)
   paymentMethod String?
   rawPayload    Json?
@@ -490,6 +471,7 @@ model Review {
   rating             Int
   title              String?
   comment            String   @db.Text
+  images             String[] @default([])
   isVerifiedPurchase Boolean  @default(false)
   isApproved         Boolean  @default(true)
   createdAt          DateTime @default(now())
@@ -607,25 +589,4 @@ model StoreSetting {
   updatedAt   DateTime @updatedAt
 
   @@map("store_settings")
-}
-
-// --------------------------------------------------------
-// 11. PROMOTIONAL BANNERS
-// --------------------------------------------------------
-
-model Banner {
-  id        String    @id @default(uuid())
-  title     String
-  subtitle  String?
-  imageUrl  String
-  linkUrl   String?
-  badgeText String?
-  sortOrder Int       @default(0)
-  isActive  Boolean   @default(true)
-  startDate DateTime?
-  endDate   DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-
-  @@map("banners")
 }

@@ -426,7 +426,7 @@ export const adminDashboardRouter = Router();
 adminDashboardRouter.get(
   '/dashboard/stats',
   authenticate,
-  requireRole(['ADMIN', 'STAFF']),
+  requireRole(['ADMIN']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const query = dashboardQuerySchema.parse(req.query);
@@ -441,7 +441,7 @@ adminDashboardRouter.get(
 adminDashboardRouter.get(
   '/dashboard/export',
   authenticate,
-  requireRole(['ADMIN', 'STAFF']),
+  requireRole(['ADMIN']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const query = exportQuerySchema.parse(req.query);

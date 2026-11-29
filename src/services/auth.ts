@@ -82,7 +82,7 @@ export class AuthService {
     const tokenPayload = {
       userId: user.id,
       email: user.email,
-      role: user.role as 'CUSTOMER' | 'STAFF' | 'ADMIN'
+      role: user.role as 'CUSTOMER' | 'ADMIN'
     };
 
     const accessToken = generateAccessToken(tokenPayload);
@@ -137,7 +137,7 @@ export class AuthService {
     const tokenPayload = {
       userId: user.id,
       email: user.email,
-      role: user.role as 'CUSTOMER' | 'STAFF' | 'ADMIN'
+      role: user.role as 'CUSTOMER' | 'ADMIN'
     };
 
     const accessToken = generateAccessToken(tokenPayload);
@@ -205,13 +205,13 @@ export class AuthService {
       const newRefreshToken = generateRefreshToken({
         userId: storedToken.user.id,
         email: storedToken.user.email,
-        role: storedToken.user.role as 'CUSTOMER' | 'STAFF' | 'ADMIN'
+        role: storedToken.user.role as 'CUSTOMER' | 'ADMIN'
       });
 
       const newAccessToken = generateAccessToken({
         userId: storedToken.user.id,
         email: storedToken.user.email,
-        role: storedToken.user.role as 'CUSTOMER' | 'STAFF' | 'ADMIN'
+        role: storedToken.user.role as 'CUSTOMER' | 'ADMIN'
       });
 
       const newExpiresAt = new Date();

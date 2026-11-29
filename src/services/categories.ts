@@ -7,20 +7,16 @@ export class CategoryService {
   static async getCategories() {
     const categories = await prisma.category.findMany({
       where: {
-        parentId: null,
         isActive: true
       },
       orderBy: { sortOrder: 'asc' },
       include: {
         children: {
           where: { isActive: true },
-          orderBy: { sortOrder: 'asc' },
-          include: {
-            children: {
-              where: { isActive: true },
-              orderBy: { sortOrder: 'asc' }
-            }
-          }
+          orderBy: { sortOrder: 'asc' }
+        },
+        _count: {
+          select: { products: true }
         }
       }
     });

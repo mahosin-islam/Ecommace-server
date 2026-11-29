@@ -131,7 +131,7 @@ function serializeOrder<
 
 // ── Inventory Helpers ────────────────────────────────────────────────────────
 
-async function restoreInventory(
+export async function restoreInventory(
   tx: Prisma.TransactionClient,
   orderId: string,
   orderNumber: string,
@@ -207,7 +207,7 @@ async function restoreInventory(
   }
 }
 
-async function releaseCouponUsage(tx: Prisma.TransactionClient, orderId: string) {
+export async function releaseCouponUsage(tx: Prisma.TransactionClient, orderId: string) {
   const usages = await tx.couponUsage.findMany({
     where: { orderId },
     select: { couponId: true },
@@ -570,7 +570,7 @@ export class AdminOrdersService {
 
 export const adminOrdersRouter = Router();
 const svc = new AdminOrdersService();
-const adminGuard = [authenticate, requireRole(['ADMIN', 'STAFF'])];
+const adminGuard = [authenticate, requireRole(['ADMIN'])];
 
 adminOrdersRouter.get('/', ...adminGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {

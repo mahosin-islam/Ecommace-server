@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { DiscountType, Prisma } from '@prisma/client';
-import { authenticate } from '../middlewares/auth.js';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.js';
 import { prisma } from '../lib/prisma.js';
 import { sendSuccess } from '../utils/response.js';
 import { BadRequestError } from '../utils/appError.js';
@@ -88,10 +88,10 @@ const validateCouponSchema = z.object({
 
 export const couponRouter = Router();
 
-couponRouter.post('/validate', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+couponRouter.post('/validate', optionalAuthenticate, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { code, subtotal } = validateCouponSchema.parse(req.body);
-    const evaluation = await evaluateCoupon(prisma, code, subtotal, req.user!.id);
+    const evaluation = await evaluateCoupon(prisma, code, subtotal, req.user?.id);
     sendSuccess(res, 200, {
       ...evaluation,
       subtotal,

@@ -50,12 +50,20 @@ export function setAuthCookies(
 export function clearAuthCookies(
   res: { clearCookie: (name: string, options?: Record<string, unknown>) => void }
 ): void {
+  const sameSite = env.COOKIE_SAME_SITE ?? (isProduction ? 'none' : 'lax');
+
   res.clearCookie(COOKIE_NAMES.ACCESS_TOKEN, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite,
     path: COOKIE_PATHS.ACCESS_TOKEN,
     ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });
 
   res.clearCookie(COOKIE_NAMES.REFRESH_TOKEN, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite,
     path: COOKIE_PATHS.REFRESH_TOKEN,
     ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });

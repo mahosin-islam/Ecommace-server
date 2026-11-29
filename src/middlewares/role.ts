@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { UnauthorizedError, ForbiddenError } from '../utils/appError.js';
 
-export function requireRole(allowedRoles: ('CUSTOMER' | 'STAFF' | 'ADMIN')[]) {
+export function requireRole(allowedRoles: ('CUSTOMER' | 'ADMIN')[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
       return next(new UnauthorizedError('Authentication required'));

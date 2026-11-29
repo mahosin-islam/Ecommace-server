@@ -10,12 +10,15 @@ export const productQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(12),
   search: z.string().optional(),
   category: z.string().optional(),
-  brand: z.string().optional(),
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().positive().optional(),
   sortBy: z.enum(['createdAt', 'basePrice', 'title']).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
   featured: z
+    .string()
+    .transform((val) => val === 'true')
+    .optional(),
+  bestSeller: z
     .string()
     .transform((val) => val === 'true')
     .optional()
@@ -35,8 +38,8 @@ export const createProductSchema = z.object({
   lowStockThreshold: z.number().int().nonnegative().default(5),
   hasVariants: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
+  isBestSeller: z.boolean().default(false),
   categoryId: z.string().uuid(),
-  brandId: z.string().uuid().optional(),
   metadata: z.record(z.unknown()).optional(),
   images: z
     .array(
@@ -67,12 +70,12 @@ export interface ProductQueryFilters {
   limit: number;
   search?: string;
   category?: string;
-  brand?: string;
   minPrice?: number;
   maxPrice?: number;
   sortBy: 'createdAt' | 'basePrice' | 'title';
   sortOrder: 'asc' | 'desc';
   featured?: boolean;
+  bestSeller?: boolean;
 }
 
 export class ProductService {
@@ -82,12 +85,12 @@ export class ProductService {
       limit,
       search,
       category,
-      brand,
       minPrice,
       maxPrice,
       sortBy,
       sortOrder,
-      featured
+      featured,
+      bestSeller
     } = filters;
 
     const skip = (page - 1) * limit;
@@ -96,17 +99,11 @@ export class ProductService {
       isActive: true,
       isArchived: false,
       ...(featured !== undefined ? { isFeatured: featured } : {}),
+      ...(bestSeller !== undefined ? { isBestSeller: bestSeller } : {}),
       ...(category
         ? {
             category: {
               slug: category
-            }
-          }
-        : {}),
-      ...(brand
-        ? {
-            brand: {
-              slug: brand
             }
           }
         : {}),
@@ -122,7 +119,8 @@ export class ProductService {
         ? {
             OR: [
               { title: { contains: search, mode: 'insensitive' } },
-              { description: { contains: search, mode: 'insensitive' } }
+              { description: { contains: search, mode: 'insensitive' } },
+              { category: { name: { contains: search, mode: 'insensitive' } } }
             ]
           }
         : {})
@@ -137,9 +135,6 @@ export class ProductService {
         orderBy: { [sortBy]: sortOrder },
         include: {
           category: {
-            select: { id: true, name: true, slug: true }
-          },
-          brand: {
             select: { id: true, name: true, slug: true }
           },
           images: {
@@ -176,9 +171,6 @@ export class ProductService {
       include: {
         category: {
           select: { id: true, name: true, slug: true }
-        },
-        brand: {
-          select: { id: true, name: true, slug: true, logoUrl: true }
         },
         images: {
           orderBy: { sortOrder: 'asc' }

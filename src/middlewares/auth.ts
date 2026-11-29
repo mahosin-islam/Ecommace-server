@@ -7,7 +7,7 @@ import { COOKIE_NAMES } from '../utils/cookies.js';
 export interface AuthUser {
   id: string;
   email: string;
-  role: 'CUSTOMER' | 'STAFF' | 'ADMIN';
+  role: 'CUSTOMER' | 'ADMIN';
   firstName: string | null;
   lastName: string | null;
 }
@@ -66,4 +66,36 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
   } catch {
     next(new UnauthorizedError('Invalid or expired authentication token'));
   }
+}
+
+export async function optionalAuthenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const token = extractToken(req);
+
+  if (!token) {
+    return next();
+  }
+
+  try {
+    const payload = verifyAccessToken(token);
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        firstName: true,
+        lastName: true,
+        isActive: true
+      }
+    });
+
+    if (user && user.isActive) {
+      req.user = user;
+    }
+  } catch {
+    // If token invalid, proceed as guest
+  }
+
+  next();
 }

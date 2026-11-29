@@ -85,8 +85,8 @@ usersRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) 
     const targetUserId = req.params.id as string;
 
     // Customers can only access their own profile.
-    // ADMIN/STAFF can access any profile (existing RBAC policy).
-    if (requestingUserRole !== 'ADMIN' && requestingUserRole !== 'STAFF') {
+    // ADMIN can access any profile (existing RBAC policy).
+    if (requestingUserRole !== 'ADMIN') {
       if (requestingUserId !== targetUserId) {
         throw new ForbiddenError('You can only access your own profile');
       }

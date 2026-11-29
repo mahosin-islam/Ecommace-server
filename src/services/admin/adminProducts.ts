@@ -14,7 +14,6 @@ const listProductsSchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20),
   search: z.string().trim().optional(),
   categoryId: z.string().uuid().optional(),
-  brandId: z.string().uuid().optional(),
   status: z
     .enum(['active', 'inactive', 'archived', 'low_stock', 'out_of_stock', 'all'])
     .default('all'),
@@ -24,7 +23,6 @@ const listProductsSchema = z.object({
 
 const statsSchema = z.object({
   categoryId: z.string().uuid().optional(),
-  brandId: z.string().uuid().optional(),
   search: z.string().trim().optional(),
 });
 
@@ -36,7 +34,6 @@ const bulkStatusSchema = z.object({
 const exportSchema = z.object({
   search: z.string().trim().optional(),
   categoryId: z.string().uuid().optional(),
-  brandId: z.string().uuid().optional(),
   status: z
     .enum(['active', 'inactive', 'archived', 'low_stock', 'out_of_stock', 'all'])
     .default('all'),
@@ -94,9 +91,9 @@ const baseProductSchema = z.object({
   lowStockThreshold: z.number().int().nonnegative().default(5),
   hasVariants: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
+  isBestSeller: z.boolean().default(false),
   isActive: z.boolean().default(true),
   categoryId: z.string().uuid(),
-  brandId: z.string().uuid().optional(),
   metadata: z.record(z.unknown()).optional(),
   seo: seoSchema.optional(),
   images: z.array(imageSchema).optional(),
@@ -190,7 +187,7 @@ function assertUniqueVariantSkus(variants: z.infer<typeof variantSchema>[]) {
 
 export class AdminProductService {
   static async listProducts(query: z.infer<typeof listProductsSchema>) {
-    const { page, limit, search, categoryId, brandId, status, sortBy, sortOrder } = query;
+    const { page, limit, search, categoryId, status, sortBy, sortOrder } = query;
     const skip = (page - 1) * limit;
 
     const where: Prisma.ProductWhereInput = {};
@@ -220,7 +217,6 @@ export class AdminProductService {
       ];
     }
     if (categoryId) where.categoryId = categoryId;
-    if (brandId) where.brandId = brandId;
 
     const [total, products] = await prisma.$transaction([
       prisma.product.count({ where }),
@@ -231,7 +227,6 @@ export class AdminProductService {
         orderBy: { [sortBy]: sortOrder },
         include: {
           category: { select: { id: true, name: true, slug: true } },
-          brand: { select: { id: true, name: true } },
           images: { take: 1, orderBy: { sortOrder: 'asc' } },
           _count: { select: { variants: true, reviews: true } },
         },
@@ -259,7 +254,6 @@ export class AdminProductService {
       where: { id },
       include: {
         category: { select: { id: true, name: true, slug: true } },
-        brand: { select: { id: true, name: true, slug: true, logoUrl: true } },
         images: { orderBy: { sortOrder: 'asc' } },
         variants: { orderBy: { sortOrder: 'asc' } },
         inventoryLogs: {
@@ -275,7 +269,7 @@ export class AdminProductService {
   }
 
   static async createProduct(data: ProductInput, adminId: string) {
-    await this.assertCategoryAndBrand(data.categoryId, data.brandId);
+    await this.assertCategory(data.categoryId);
     await this.assertProductSlugAndSkuUnique(data.slug, data.sku, data.variants ?? []);
 
     const { images, variants, seo, metadata, ...productData } = data;
@@ -338,7 +332,6 @@ export class AdminProductService {
         where: { id: created.id },
         include: {
           category: { select: { id: true, name: true } },
-          brand: { select: { id: true, name: true } },
           images: { orderBy: { sortOrder: 'asc' } },
           variants: { orderBy: { sortOrder: 'asc' } },
         },
@@ -355,19 +348,20 @@ export class AdminProductService {
     });
     if (!existing) throw new NotFoundError('Product not found');
 
-    if (data.categoryId || data.brandId !== undefined) {
-      await this.assertCategoryAndBrand(
-        data.categoryId ?? existing.categoryId,
-        data.brandId === undefined ? existing.brandId ?? undefined : data.brandId,
-      );
+    if (data.categoryId) {
+      await this.assertCategory(data.categoryId);
     }
+
+    const existingVariantIds = existing.variants.map((v) => v.id);
+    const providedVariantIds = data.variants?.flatMap((variant) => (variant.id ? [variant.id] : [])) ?? [];
+    const allAllowedVariantIds = Array.from(new Set([...existingVariantIds, ...providedVariantIds]));
 
     await this.assertProductSlugAndSkuUnique(
       data.slug ?? existing.slug,
       data.sku ?? existing.sku,
       data.variants ?? [],
       id,
-      data.variants?.flatMap((variant) => (variant.id ? [variant.id] : [])) ?? [],
+      allAllowedVariantIds,
     );
 
     const nextBasePrice = data.basePrice ?? Number(existing.basePrice);
@@ -397,28 +391,40 @@ export class AdminProductService {
     const { images, variants, seo, metadata, ...productData } = data;
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (variants) assertUniqueVariantSkus(variants);
+      if (hasVariants && variants && variants.length > 0) {
+        assertUniqueVariantSkus(variants);
+      }
 
       let stock = data.stock;
 
-      if (variants) {
+      if (hasVariants && variants && variants.length > 0) {
         const existingIds = new Set(existing.variants.map((variant) => variant.id));
         const retainedIds = new Set<string>();
 
         for (const variant of variants) {
           const { id: variantId, ...variantData } = variant;
+          let targetVariantId = variantId;
+
+          // Auto-match existing variant by SKU or attributes if ID wasn't provided
+          if (!targetVariantId) {
+            const matchedBySku = existing.variants.find((item) => item.sku.toLowerCase() === variantData.sku.toLowerCase());
+            if (matchedBySku) {
+              targetVariantId = matchedBySku.id;
+            }
+          }
+
           let row;
 
-          if (variantId) {
-            if (!existingIds.has(variantId)) {
-              throw new BadRequestError(`Variant ${variantId} does not belong to this product`);
+          if (targetVariantId) {
+            if (!existingIds.has(targetVariantId)) {
+              throw new BadRequestError(`Variant ${targetVariantId} does not belong to this product`);
             }
-            const previous = existing.variants.find((item) => item.id === variantId)!;
+            const previous = existing.variants.find((item) => item.id === targetVariantId)!;
             row = await tx.productVariant.update({
-              where: { id: variantId },
+              where: { id: targetVariantId },
               data: variantData,
             });
-            retainedIds.add(variantId);
+            retainedIds.add(targetVariantId);
 
             if (previous.stock !== row.stock) {
               await tx.inventoryLog.create({
@@ -469,18 +475,26 @@ export class AdminProductService {
           select: { stock: true },
         });
         stock = activeVariants.reduce((sum, variant) => sum + variant.stock, 0);
-      } else if (data.stock !== undefined && data.stock !== existing.stock) {
-        await tx.inventoryLog.create({
-          data: {
-            productId: id,
-            type: 'MANUAL_ADJUSTMENT',
-            quantityChange: data.stock - existing.stock,
-            previousStock: existing.stock,
-            newStock: data.stock,
-            note: 'Product stock updated from product editor',
-            createdByUserId: adminId,
-          },
-        });
+      } else {
+        if (!hasVariants && existing.variants.length > 0) {
+          await tx.productVariant.updateMany({
+            where: { productId: id, isActive: true },
+            data: { isActive: false },
+          });
+        }
+        if (data.stock !== undefined && data.stock !== existing.stock) {
+          await tx.inventoryLog.create({
+            data: {
+              productId: id,
+              type: 'MANUAL_ADJUSTMENT',
+              quantityChange: data.stock - existing.stock,
+              previousStock: existing.stock,
+              newStock: data.stock,
+              note: 'Product stock updated from product editor',
+              createdByUserId: adminId,
+            },
+          });
+        }
       }
 
       const updatedProduct = await tx.product.update({
@@ -502,7 +516,6 @@ export class AdminProductService {
         where: { id: updatedProduct.id },
         include: {
           category: { select: { id: true, name: true } },
-          brand: { select: { id: true, name: true } },
           images: { orderBy: { sortOrder: 'asc' } },
           variants: { orderBy: { sortOrder: 'asc' } },
         },
@@ -544,12 +557,11 @@ export class AdminProductService {
   }
 
   static async getProductStats(query: z.infer<typeof statsSchema>) {
-    const { categoryId, brandId, search } = query;
+    const { categoryId, search } = query;
 
     const where: Prisma.ProductWhereInput = {};
 
     if (categoryId) where.categoryId = categoryId;
-    if (brandId) where.brandId = brandId;
 
     if (search) {
       where.OR = [
@@ -613,7 +625,7 @@ export class AdminProductService {
   }
 
   static async exportProducts(query: z.infer<typeof exportSchema>) {
-    const { search, categoryId, brandId, status, sortBy, sortOrder } = query;
+    const { search, categoryId, status, sortBy, sortOrder } = query;
 
     const where: Prisma.ProductWhereInput = {};
 
@@ -636,7 +648,6 @@ export class AdminProductService {
     }
 
     if (categoryId) where.categoryId = categoryId;
-    if (brandId) where.brandId = brandId;
 
     if (search) {
       where.OR = [
@@ -650,7 +661,6 @@ export class AdminProductService {
       orderBy: { [sortBy]: sortOrder },
       include: {
         category: { select: { name: true } },
-        brand: { select: { name: true } },
       },
     });
   }
@@ -685,14 +695,9 @@ export class AdminProductService {
     }
   }
 
-  private static async assertCategoryAndBrand(categoryId: string, brandId?: string | null) {
+  private static async assertCategory(categoryId: string) {
     const category = await prisma.category.findUnique({ where: { id: categoryId } });
     if (!category) throw new BadRequestError('Category not found');
-
-    if (brandId) {
-      const brand = await prisma.brand.findUnique({ where: { id: brandId } });
-      if (!brand) throw new BadRequestError('Brand not found');
-    }
   }
 
   private static async assertProductSlugAndSkuUnique(
@@ -724,6 +729,7 @@ export class AdminProductService {
       const conflictingVariant = await prisma.productVariant.findFirst({
         where: {
           sku: { in: variants.map((variant) => variant.sku) },
+          ...(excludeProductId ? { productId: { not: excludeProductId } } : {}),
           ...(applicableVariantIds.length > 0 ? { id: { notIn: applicableVariantIds } } : {}),
         },
       });
@@ -732,7 +738,10 @@ export class AdminProductService {
       }
 
       const conflictingProduct = await prisma.product.findFirst({
-        where: { sku: { in: variants.map((variant) => variant.sku) } },
+        where: {
+          sku: { in: variants.map((variant) => variant.sku) },
+          ...(excludeProductId ? { id: { not: excludeProductId } } : {}),
+        },
       });
       if (conflictingProduct) {
         throw new BadRequestError(`Variant SKU conflicts with product SKU: ${conflictingProduct.sku}`);
@@ -765,13 +774,83 @@ export class AdminProductService {
 // ─── Router ──────────────────────────────────────────────────────────────────
 
 export const adminProductsRouter = Router();
-adminProductsRouter.use(authenticate, requireRole(['ADMIN', 'STAFF']));
+adminProductsRouter.use(authenticate, requireRole(['ADMIN']));
 
 adminProductsRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const query = listProductsSchema.parse(req.query);
     const result = await AdminProductService.listProducts(query);
     res.json({ success: true, data: result.products, meta: result.meta });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminProductsRouter.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const query = statsSchema.parse(req.query);
+    const stats = await AdminProductService.getProductStats(query);
+    sendSuccess(res, 200, stats);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminProductsRouter.get('/export', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const query = exportSchema.parse(req.query);
+    const products = await AdminProductService.exportProducts(query);
+
+    const headers = [
+      'ID',
+      'Title',
+      'Slug',
+      'SKU',
+      'Category',
+      'Best Seller',
+      'Base Price',
+      'Compare Price',
+      'Cost Price',
+      'Stock',
+      'Low Stock Threshold',
+      'Status',
+      'Created At',
+    ];
+
+    const rows = products.map((p) => [
+      p.id,
+      `"${p.title.replace(/"/g, '""')}"`,
+      p.slug,
+      p.sku,
+      p.category ? `"${p.category.name.replace(/"/g, '""')}"` : '',
+      p.isBestSeller ? 'Yes' : 'No',
+      p.basePrice,
+      p.comparePrice ?? '',
+      p.costPrice ?? '',
+      p.stock,
+      p.lowStockThreshold,
+      p.isArchived ? 'Archived' : p.isActive ? 'Active' : 'Draft',
+      p.createdAt.toISOString(),
+    ]);
+
+    const csv = [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename=products-${Date.now()}.csv`);
+    res.send(csv);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminProductsRouter.patch('/bulk-status', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = bulkStatusSchema.parse(req.body);
+    const result = await AdminProductService.bulkUpdateStatus(data.ids, data.isActive);
+    sendSuccess(res, 200, {
+      message: `Products ${data.isActive ? 'activated' : 'deactivated'} successfully`,
+      updated: result.count,
+    });
   } catch (err) {
     next(err);
   }
@@ -829,91 +908,6 @@ adminProductsRouter.delete('/:id', async (req: Request, res: Response, next: Nex
   try {
     await AdminProductService.softDelete(req.params.id!);
     sendSuccess(res, 200, { message: 'Product archived successfully' });
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminProductsRouter.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const query = statsSchema.parse(req.query);
-    const stats = await AdminProductService.getProductStats(query);
-    sendSuccess(res, 200, stats);
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminProductsRouter.patch('/bulk-status', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = bulkStatusSchema.parse(req.body);
-    const result = await AdminProductService.bulkUpdateStatus(data.ids, data.isActive);
-    sendSuccess(res, 200, {
-      message: `Products ${data.isActive ? 'activated' : 'deactivated'} successfully`,
-      updated: result.count,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminProductsRouter.get('/export', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const query = exportSchema.parse(req.query);
-    const products = await AdminProductService.exportProducts(query);
-
-    const headers = [
-      'ID',
-      'Title',
-      'Slug',
-      'SKU',
-      'Category',
-      'Brand',
-      'Base Price',
-      'Compare Price',
-      'Cost Price',
-      'Stock',
-      'Low Stock Threshold',
-      'Status',
-      'Created At',
-    ];
-
-    const rows = products.map((p) => [
-      p.id,
-      p.title,
-      p.slug,
-      p.sku,
-      p.category?.name || '',
-      p.brand?.name || '',
-      p.basePrice,
-      p.comparePrice ?? '',
-      p.costPrice ?? '',
-      p.stock,
-      p.lowStockThreshold,
-      p.isActive ? (p.stock <= p.lowStockThreshold ? 'Low Stock' : 'Active') : 'Inactive',
-      p.createdAt,
-    ]);
-
-    const csv = [headers, ...rows]
-      .map((row) =>
-        row
-          .map((cell) => {
-            const str = String(cell ?? '');
-            if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-              return `"${str.replace(/"/g, '""')}"`;
-            }
-            return str;
-          })
-          .join(','),
-      )
-      .join('\n');
-
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="products-${new Date().toISOString().slice(0, 10)}.csv"`,
-    );
-    res.status(200).send(csv);
   } catch (err) {
     next(err);
   }

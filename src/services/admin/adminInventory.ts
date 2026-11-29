@@ -57,7 +57,6 @@ interface InventoryRow {
   isActive: boolean;
   updatedAt: Date;
   categoryName: string | null;
-  brandName: string | null;
 }
 
 // ── Query Helpers ────────────────────────────────────────────────────────────
@@ -76,11 +75,9 @@ function inventoryUnitSql(): Prisma.Sql {
       p."isActive" AS "isActive",
       p."updatedAt" AS "updatedAt",
       c.name AS "categoryName",
-      b.name AS "brandName",
       p."categoryId" AS "categoryId"
     FROM products p
     LEFT JOIN categories c ON c.id = p."categoryId"
-    LEFT JOIN brands b ON b.id = p."brandId"
     WHERE p."isArchived" = false
       AND p."hasVariants" = false
     UNION ALL
@@ -96,12 +93,10 @@ function inventoryUnitSql(): Prisma.Sql {
       (v."isActive" AND p."isActive") AS "isActive",
       v."updatedAt" AS "updatedAt",
       c.name AS "categoryName",
-      b.name AS "brandName",
       p."categoryId" AS "categoryId"
     FROM product_variants v
     INNER JOIN products p ON p.id = v."productId"
     LEFT JOIN categories c ON c.id = p."categoryId"
-    LEFT JOIN brands b ON b.id = p."brandId"
     WHERE p."isArchived" = false
       AND p."hasVariants" = true
       AND v."isActive" = true
@@ -118,7 +113,6 @@ function inventoryWhere(query: z.infer<typeof listInventorySchema>): Prisma.Sql 
       OR u."variantTitle" ILIKE ${search}
       OR u."sku" ILIKE ${search}
       OR u."categoryName" ILIKE ${search}
-      OR u."brandName" ILIKE ${search}
     )`);
   }
 
@@ -353,7 +347,7 @@ export class AdminInventoryService {
 
 export const adminInventoryRouter = Router();
 const svc = new AdminInventoryService();
-const adminGuard = [authenticate, requireRole(['ADMIN', 'STAFF'])];
+const adminGuard = [authenticate, requireRole(['ADMIN'])];
 
 adminInventoryRouter.get('/', ...adminGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {

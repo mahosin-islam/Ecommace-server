@@ -45,6 +45,17 @@ export function errorHandler(
     if (err.code === 'P2025') {
       return sendError(res, 404, 'NOT_FOUND', 'Record not found.');
     }
+    if (err.code === 'P2028') {
+      return sendError(
+        res,
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Database transaction timed out. Please try placing your order again.'
+      );
+    }
+    if (err.code === 'P2003') {
+      return sendError(res, 400, 'BAD_REQUEST', 'A related database record was not found.');
+    }
   }
 
   // Unhandled / Internal Server Errors
@@ -55,9 +66,9 @@ export function errorHandler(
   });
 
   const message =
-    env.NODE_ENV === 'production'
+    env.NODE_ENV === 'production' && !err.message.includes('Prisma') && !err.message.includes('order')
       ? 'An unexpected error occurred. Please try again later.'
-      : err.message;
+      : err.message || 'An unexpected error occurred. Please try again later.';
 
   return sendError(res, 500, 'INTERNAL_SERVER_ERROR', message);
 }

@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 export interface TokenPayload {
   userId: string;
   email: string;
-  role: 'CUSTOMER' | 'STAFF' | 'ADMIN';
+  role: 'CUSTOMER' | 'ADMIN';
 }
 
 export function generateAccessToken(payload: TokenPayload): string {

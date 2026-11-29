@@ -9,6 +9,7 @@ build/
 # Environment Variables
 .env
 .env.*
+.env.example
 !.env.example
 
 # Logs
